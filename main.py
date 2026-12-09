@@ -1,51 +1,65 @@
-"""One-line review a cat would write about its human's life choices.
+#!/usr/bin/env python3
+"""Your Cat's One-Line Review of Your Life Choices (make.fun entry).
 
-Writes a single original one-line cat review to /output/entry.txt.
-Deterministic: no clock, no randomness, no network, no model calls.
-The line is 173 characters, one line, inside the 1-199 gate.
+Deterministic, stdlib-only. Writes exactly one line to entry.txt
+inside MAKEFUN_OUTPUT_DIR (default /output). No clock, no randomness,
+no network, no model calls.
 """
 
+import hashlib
+import os
 from pathlib import Path
 
-SETUP = "Two stars:"
-DETAIL_ONE = "he trades daylight for a promotion,"
-DETAIL_TWO = "the pay for a sofa I'm banned from,"
-DETAIL_THREE = "and his evenings for a woman who calls me 'the cat'."
-PUNCH = "I stay."
-CLOSER = "Someone has to supervise him."
+ENTRY_LINE = (
+    "Two stars: he trades daylight for a promotion, the pay for a sofa "
+    "I'm banned from, and his evenings for a woman who calls me 'the cat'. "
+    "I stay. Someone has to supervise him."
+)
+
+# Output is only ever written under /output (the competition sandbox).
+# /tmp is additionally allowed so the entry can be verified locally
+# without touching the real output directory.
+ALLOWED_ROOTS = (Path("/output"), Path("/tmp"))
 
 
-def build_review() -> str:
-    """Assemble the single review line from its parts.
+def resolve_output_dir() -> Path:
+    raw = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        raise SystemExit(f"MAKEFUN_OUTPUT_DIR must be an absolute path: {raw!r}")
+    resolved = path.resolve()
+    if not any(resolved == root or root in resolved.parents for root in ALLOWED_ROOTS):
+        raise SystemExit(
+            "MAKEFUN_OUTPUT_DIR must be inside /output "
+            f"(or /tmp for local checks): {raw!r}"
+        )
+    return resolved
 
-    Setup frames it as a two-star review; the details run the human's
-    life choices (career, hours, money, relationships) through feline
-    priorities (daylight, the sofa, being called 'the cat'); the turn
-    lands on the last two short sentences, so the laugh comes from
-    where the sentence chooses to stop.
-    """
-    return (
-        f"{SETUP} {DETAIL_ONE} {DETAIL_TWO} {DETAIL_THREE} "
-        f"{PUNCH} {CLOSER}"
-    )
 
-
-def main() -> None:
-    output_dir = Path("/output")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = (output_dir / "entry.txt").resolve()
-    # Refuse to write outside the intended output directory.
-    if output_path.parent != output_dir.resolve():
-        raise ValueError("unsafe output path")
-    line = build_review()
-    if not 1 <= len(line) <= 199:
-        raise ValueError(f"review line is {len(line)} characters, must be 1-199")
+def self_check(line: str) -> None:
+    """Gate the entry line before anything is written."""
+    if not line or not line.strip():
+        raise SystemExit("entry line must not be empty or whitespace-only")
     if "\n" in line or "\r" in line:
-        raise ValueError("review line must be a single line")
-    # Write exactly the review line: no trailing newline, so the file
-    # holds one line of 1-199 characters and nothing else.
-    output_path.write_text(line, encoding="utf-8")
+        raise SystemExit("entry line must be a single line")
+    if not 1 <= len(line) <= 199:
+        raise SystemExit(
+            f"entry line must be 1-199 characters, got {len(line)}"
+        )
+    line.encode("utf-8")  # raises if the line is not valid UTF-8
+
+
+def main() -> int:
+    self_check(ENTRY_LINE)
+    out_dir = resolve_output_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "entry.txt"
+    data = ENTRY_LINE.encode("utf-8")
+    target.write_bytes(data)  # exactly one line, no trailing newline
+    digest = hashlib.sha256(data).hexdigest()
+    print(f"wrote {target} ({len(data)} bytes, sha256={digest})")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
