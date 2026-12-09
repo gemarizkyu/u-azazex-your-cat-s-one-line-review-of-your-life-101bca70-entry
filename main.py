@@ -36,8 +36,14 @@ def resolve_output_dir() -> Path:
     return resolved
 
 
-def self_check(line: str) -> None:
-    """Gate the entry line before anything is written."""
+def validate_entry_line(line: str) -> None:
+    """Gate the entry line before anything is written.
+
+    Every check here is a pure function of the constant ENTRY_LINE, so the
+    gate can never pass once and fail later: the same input always yields
+    the same verdict. The competition requires exactly one line of 1-199
+    characters; anything else is rejected before any file is touched.
+    """
     if not line or not line.strip():
         raise SystemExit("entry line must not be empty or whitespace-only")
     if "\n" in line or "\r" in line:
@@ -46,15 +52,30 @@ def self_check(line: str) -> None:
         raise SystemExit(
             f"entry line must be 1-199 characters, got {len(line)}"
         )
-    line.encode("utf-8")  # raises if the line is not valid UTF-8
+
+
+def build_entry_bytes(line: str) -> bytes:
+    """Encode the validated line to the exact bytes written to entry.txt.
+
+    No trailing newline is appended: the file must contain exactly one
+    line, and a newline would make the content two lines by the checker.
+    Encoding is UTF-8; the encode call raises if the line is not valid
+    UTF-8, which can never happen for this ASCII-only constant.
+    """
+    return line.encode("utf-8")
 
 
 def main() -> int:
-    self_check(ENTRY_LINE)
+    # Validate first, then resolve the directory: nothing is created on
+    # disk until the entry line is known good.
+    validate_entry_line(ENTRY_LINE)
     out_dir = resolve_output_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "entry.txt"
-    data = ENTRY_LINE.encode("utf-8")
+    # The bytes come straight from the constant via build_entry_bytes, so
+    # every run writes byte-identical output: no clock, no randomness, no
+    # network and no model call anywhere in this program.
+    data = build_entry_bytes(ENTRY_LINE)
     target.write_bytes(data)  # exactly one line, no trailing newline
     digest = hashlib.sha256(data).hexdigest()
     print(f"wrote {target} ({len(data)} bytes, sha256={digest})")
